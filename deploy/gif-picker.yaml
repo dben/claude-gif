@@ -1,0 +1,88 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gif-picker
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gif-picker
+  namespace: gif-picker
+spec:
+  selector:
+    matchLabels:
+      app: gif-picker
+  template:
+    metadata:
+      labels:
+        app: gif-picker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: ghcr.io/dben/claude-gif:main
+          imagePullPolicy: Always
+          env:
+            - name: ALLOWED_HOSTS
+              value: gif.dben.co
+            - name: GIPHY_RATING
+              value: pg-13
+            - name: GIPHY_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: giphy
+                  key: api-key
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gif-picker
+  namespace: gif-picker
+spec:
+  selector:
+    app: gif-picker
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.cfargotunnel.com/v1alpha1
+kind: TunnelBinding
+metadata:
+  name: gif-picker
+  namespace: gif-picker
+subjects:
+  - name: gif-picker
+    spec:
+      fqdn: gif.dben.co
+      target: http://gif-picker.gif-picker.svc.cluster.local:80
+tunnelRef:
+  kind: ClusterTunnel
+  name: CHANGE-ME # kubectl get clustertunnels
