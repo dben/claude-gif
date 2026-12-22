@@ -6,6 +6,7 @@ export interface Config {
   rating: Rating;
   allowedHosts: string[];
   port: number;
+  waitForPick: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -23,5 +24,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     .map((host) => host.trim())
     .filter(Boolean);
 
-  return { giphyApiKey, rating, allowedHosts, port };
+  const wait = env.WAIT_FOR_PICK || 'true';
+  if (wait !== 'true' && wait !== 'false') throw new Error('WAIT_FOR_PICK must be true or false');
+
+  return { giphyApiKey, rating, allowedHosts, port, waitForPick: wait === 'true' };
 }

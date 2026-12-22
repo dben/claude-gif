@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import { connect, startServer } from './helpers.ts';
@@ -15,9 +15,8 @@ const gif = (n: number) => ({
   },
 });
 
-test('the picker searches, sends the choice and remembers it', { timeout: 60_000 }, async (t) => {
-  const client = await connect(t, await startServer(t));
-  const result = await client.callTool({ name: 'pick_gif', arguments: { query: 'kylo ren more' } });
+async function setUp(t: TestContext, env: Record<string, string> = {}) {
+  const client = await connect(t, await startServer(t, env));
   const { contents } = await client.readResource({ uri: 'ui://gif-picker/picker.html' });
   const { text: html, _meta } = contents[0] as unknown as { text: string; _meta: { ui: { csp: object } } };
   const hostScript = await build({ entryPoints: ['test/host.ts'], bundle: true, format: 'iife', write: false });
@@ -31,14 +30,14 @@ test('the picker searches, sends the choice and remembers it', { timeout: 60_000
     if (message.type() === 'error' && !message.text().includes('429')) problems.push(message.text());
   });
 
-  let limited = false;
+  const giphy = { limited: false };
   const searches: URLSearchParams[] = [];
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     const headers = { 'access-control-allow-origin': '*' };
     if (url.hostname === 'host.test') return route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><body></body>' });
     if (url.hostname === 'api.giphy.com') {
-      if (limited) return route.fulfill({ status: 429, headers, json: {} });
+      if (giphy.limited) return route.fulfill({ status: 429, headers, json: {} });
       if (!url.pathname.endsWith('/search')) {
         return route.fulfill({ headers, json: { data: gif(Number(url.pathname.match(/gif(\d+)$/)![1])) } });
       }
@@ -53,10 +52,11 @@ test('the picker searches, sends the choice and remembers it', { timeout: 60_000
     });
   });
 
+  await page.exposeFunction('callServerTool', (params: any) => client.callTool(params));
   await page.goto('https://host.test/');
   await page.addScriptTag({ content: hostScript.outputFiles[0].text });
-  const mount = (theme = 'light') =>
-    page.evaluate(([...args]) => (window as any).mount(...args), [html, _meta.ui.csp, result, theme] as const);
+  const mount = (call: { input?: object; result?: object }, theme = 'light') =>
+    page.evaluate(([...args]) => (window as any).mount(...args), [html, _meta.ui.csp, call, theme] as const);
   const messages = () => page.evaluate(() => (window as any).messages as string[]);
   const frame = page.frameLocator('iframe');
   const gifs = frame.locator('.gif');
@@ -64,7 +64,16 @@ test('the picker searches, sends the choice and remembers it', { timeout: 60_000
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
   };
 
-  await mount();
+  return { client, page, frame, gifs, mount, messages, shot, searches, giphy, problems };
+}
+
+test('without waiting, the choice goes to Claude as a message', { timeout: 60_000 }, async (t) => {
+  const { client, page, frame, gifs, mount, messages, shot, searches, giphy, problems } = await setUp(t, { WAIT_FOR_PICK: 'false' });
+  const newResult = (query = 'a lotta fruit') =>
+    client.callTool({ name: 'pick_gif', arguments: { query, request_id: 'abc12345' } });
+  const result = await newResult('kylo ren more');
+
+  await mount({ result });
   await gifs.nth(7).waitFor();
   assert.equal(searches[0].get('q'), 'kylo ren more');
   assert.equal(searches[0].get('api_key'), 'test-key');
@@ -83,12 +92,12 @@ test('the picker searches, sends the choice and remembers it', { timeout: 60_000
   await shot('chosen-light');
 
   // A reloaded conversation shows the same choice without sending it again.
-  await mount('dark');
+  await mount({ result }, 'dark');
   await frame.locator('#chosen img[alt="Colored card number 2"]').waitFor();
   assert.equal((await messages()).length, 1);
 
   await page.setViewportSize({ width: 340, height: 700 });
-  await frame.getByRole('button', { name: 'Change' }).click();
+  await mount({ result: await newResult() }, 'dark');
   await gifs.nth(7).waitFor();
   await shot('grid-dark-narrow');
 
@@ -99,11 +108,49 @@ test('the picker searches, sends the choice and remembers it', { timeout: 60_000
   await frame.getByRole('button', { name: 'Send again' }).click();
   await page.waitForFunction(() => (window as any).messages.length === 2);
 
-  limited = true;
-  await frame.getByRole('button', { name: 'Change' }).click();
+  giphy.limited = true;
+  await mount({ result: await newResult() });
   await frame.getByText('hourly limit').waitFor();
-  limited = false;
+  giphy.limited = false;
   await frame.getByRole('button', { name: 'Try again' }).click();
   await gifs.nth(7).waitFor();
+  assert.deepEqual(problems, []);
+});
+
+test('the choice becomes the result of the waiting pick_gif call', { timeout: 60_000 }, async (t) => {
+  const { client, page, frame, gifs, mount, messages, searches, problems } = await setUp(t);
+  const input = { query: 'kylo ren more', request_id: 'wait1234' };
+
+  // The picker can load before the server gets the call.
+  await mount({ input });
+  const call = client.callTool({ name: 'pick_gif', arguments: input });
+  await gifs.nth(7).waitFor();
+  await gifs.nth(2).click();
+  const result = await call;
+  assert.match((result.content as { text: string }[])[0].text, /\n\nSending a GIF: Test GIF 2\n/);
+  assert.equal((result.structuredContent as { gifId: string }).gifId, 'gif2');
+
+  await page.evaluate((r) => (window as any).bridge.sendToolResult(r), result as any);
+  await frame.locator('#chosen img').waitFor();
+  assert.deepEqual(await messages(), []);
+
+  // The transcript holds the choice, so a reload shows it without searching again.
+  const searched = searches.length;
+  await page.evaluate(() => localStorage.clear());
+  await mount({ input, result });
+  await frame.locator('#chosen img[alt="Colored card number 2"]').waitFor();
+  assert.equal(searches.length, searched);
+
+  // After Claude stops waiting, the choice still arrives as a message.
+  const cancelled = new AbortController();
+  const input2 = { query: 'fruit', request_id: 'stop1234' };
+  const stopped = client.callTool({ name: 'pick_gif', arguments: input2 }, undefined, { signal: cancelled.signal });
+  await mount({ input: input2 });
+  await gifs.nth(7).waitFor();
+  cancelled.abort();
+  await assert.rejects(stopped);
+  await page.evaluate(() => (window as any).bridge.sendToolCancelled({ reason: 'user' }));
+  await gifs.nth(1).click();
+  await page.waitForFunction(() => (window as any).messages.length === 1);
   assert.deepEqual(problems, []);
 });

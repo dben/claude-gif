@@ -1,7 +1,7 @@
 {
   "name": "gif-picker",
   "displayName": "GIF picker",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Search GIPHY with /gif and drop the GIF you pick into the conversation",
   "author": { "name": "David Benson", "url": "https://github.com/dben" },
   "repository": "https://github.com/dben/claude-gif",

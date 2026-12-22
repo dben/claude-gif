@@ -10,14 +10,13 @@
 <body>
 <main id="root">
   <div id="grid" role="group" aria-label="GIF results"></div>
-  <figure id="chosen" hidden><img id="chosen-image" alt=""></figure>
+  <figure id="chosen" tabindex="-1" hidden><img id="chosen-image" alt=""></figure>
   <p id="status" role="status"></p>
   <footer>
     <a id="credit" href="https://giphy.com">Powered By GIPHY</a>
     <span class="actions">
       <button id="retry" type="button" hidden>Send again</button>
       <button id="more" type="button" hidden>More</button>
-      <button id="change" type="button" hidden>Change</button>
     </span>
   </footer>
 </main>

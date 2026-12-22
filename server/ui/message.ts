@@ -1,5 +1,7 @@
 import type { Gif } from './giphy.ts';
 
+type Caption = Pick<Gif, 'id' | 'title' | 'alt_text'>;
+
 /** Claude refuses messages with invisible characters or long runs of whitespace. */
 export function clean(text: string | undefined, maxLength: number): string {
   const plain = (text ?? '')
@@ -10,11 +12,11 @@ export function clean(text: string | undefined, maxLength: number): string {
   return characters.length > maxLength ? `${characters.slice(0, maxLength - 1).join('')}…` : plain;
 }
 
-export function gifLabel(gif: Gif): string {
+export function gifLabel(gif: Caption): string {
   return clean(gif.alt_text, 300) || clean(gif.title, 120) || 'Untitled GIF';
 }
 
-export function gifMessage(gif: Gif, query: string): string {
+export function gifMessage(gif: Caption, query: string): string {
   const title = clean(gif.title, 120) || 'Untitled GIF';
   const description = clean(gif.alt_text, 300);
   return [

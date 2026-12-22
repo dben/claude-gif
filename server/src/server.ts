@@ -3,8 +3,12 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { hostHeaderValidation } from '@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation.js';
 import { loadConfig } from './config.ts';
 import { buildMcpServer } from './mcp.ts';
+import { PendingPicks } from './pending.ts';
+
+const KEEPALIVE_MS = 15_000;
 
 const config = loadConfig(process.env);
+const pending = new PendingPicks();
 const app = express();
 app.disable('x-powered-by');
 
@@ -14,11 +18,16 @@ app.get('/healthz', (_req, res) => void res.send('ok'));
 app.use(hostHeaderValidation(config.allowedHosts));
 app.use(express.json({ limit: '100kb' }));
 
-// Stateless: each request gets its own server, so any replica can answer.
+// Each request gets its own MCP server. Only the open picks are shared between requests.
 app.post('/mcp', async (req: Request, res: Response) => {
-  const server = buildMcpServer(config);
+  const server = buildMcpServer(config, pending);
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  // Proxies such as Cloudflare drop a quiet connection while the user is still choosing.
+  const keepalive = setInterval(() => {
+    if (String(res.getHeader('content-type')).startsWith('text/event-stream')) res.write(': keepalive\n\n');
+  }, KEEPALIVE_MS);
   res.on('close', () => {
+    clearInterval(keepalive);
     void transport.close();
     void server.close();
   });
@@ -44,5 +53,8 @@ const listener = app.listen(config.port, '0.0.0.0', (error) => {
 });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-  process.on(signal, () => listener.close(() => process.exit(0)));
+  process.on(signal, () => {
+    pending.close();
+    listener.close(() => process.exit(0));
+  });
 }
