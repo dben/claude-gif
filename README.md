@@ -6,9 +6,11 @@ Type `/gif kylo ren more` in a Claude chat, pick from a grid of GIPHY results, a
 
 1. The `gif` skill calls the `pick_gif` tool.
 2. The picker opens in the conversation and searches GIPHY from your browser.
-3. Your pick is sent to Claude as text: title, description, search words and link.
+3. The `pick_gif` call stays open until you pick, then returns the title, description, search words and link.
 
-Claude reads that text and doesn't see the image. Until you allow the picker's messages, Claude asks you to approve each one or places it in your message box.
+Claude reads that text and doesn't see the image.
+
+If Claude doesn't show the picker within 10 seconds, or you take longer than about 3 minutes, the call ends without a choice. Your pick then goes to Claude as a message, which you may need to approve.
 
 ## Deploy
 
@@ -53,6 +55,7 @@ The plugin holds only the skill, so each person connects their own server. The p
 | `GIPHY_API_KEY` | Required | GIPHY key |
 | `ALLOWED_HOSTS` | `localhost,127.0.0.1` | Accepted hostnames, comma-separated |
 | `GIPHY_RATING` | `pg-13` | `g`, `pg`, `pg-13` or `r` |
+| `WAIT_FOR_PICK` | `true` | `false` always sends the pick as a message |
 | `PORT` | `3000` | Listening port |
 
 ## Develop
@@ -69,5 +72,6 @@ npm test               # needs Google Chrome
 
 - **Key visibility:** GIPHY wants searches to come from the client, so the key is in the picker's page. The server has no sign-in, so anyone who finds it can read the key. Use a key made only for this project.
 - **Rate:** a GIPHY beta key allows 100 calls an hour.
-- **Other devices:** your choice is remembered per browser. Elsewhere, the picker shows the grid again.
+- **One replica:** open picks are held in memory. With more replicas, some picks go to Claude as messages.
+- **Other devices:** a pick sent as a message is remembered per browser. Elsewhere, the picker shows the grid again.
 - **Attribution:** the picker shows "Powered By GIPHY" as text. GIPHY may require its official logo before it approves a production key.
