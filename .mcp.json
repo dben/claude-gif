@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "gif-picker": {
-      "type": "http",
-      "url": "https://gif.dben.co/mcp"
-    }
-  }
-}

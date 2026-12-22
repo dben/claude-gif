@@ -12,27 +12,39 @@ Claude reads that text and doesn't see the image. Until you allow the picker's m
 
 ## Deploy
 
-**You need:** a GIPHY API key (API type) from [developers.giphy.com](https://developers.giphy.com/), and a public HTTPS address for the server.
+**You need:** a GIPHY API key (API type) from [developers.giphy.com](https://developers.giphy.com/), and a public HTTPS address for the server. Claude connects from Anthropic's servers, so a private address won't work.
 
-1. If you don't use `gif.dben.co`, change it in `.mcp.json` and `deploy/gif-picker.yaml`.
-2. Set your ClusterTunnel name in `deploy/gif-picker.yaml`.
-3. Merge to `main` to publish `ghcr.io/dben/claude-gif:main`.
-4. Make the package public in its GitHub settings, or add a pull secret.
-5. Create the namespace and key, then apply:
+The image is `ghcr.io/dben/claude-gif:latest`, built from `main`. It listens on port 3000 and is set up through [environment variables](#settings).
 
-   ```sh
-   kubectl create namespace gif-picker
-   kubectl -n gif-picker create secret generic giphy --from-literal=api-key=YOUR_KEY
-   kubectl apply -f deploy/gif-picker.yaml
-   ```
+**Docker**
 
-6. Check the address: `curl https://gif.dben.co/healthz` prints `ok`.
+```sh
+docker run -p 3000:3000 \
+  -e GIPHY_API_KEY=YOUR_KEY \
+  -e ALLOWED_HOSTS=gif.example.com \
+  ghcr.io/dben/claude-gif:latest
+```
+
+**Kubernetes**
+
+```sh
+kubectl create configmap gif-picker --from-literal=ALLOWED_HOSTS=gif.example.com
+kubectl create secret generic gif-picker --from-literal=GIPHY_API_KEY=YOUR_KEY
+kubectl apply -f deploy/kubernetes.yaml
+```
+
+Then route your hostname to the `gif-picker` service on port 80 with your own ingress or tunnel. It must pass the original `Host` header.
+
+**Check it:** `curl https://gif.example.com/healthz` prints `ok`.
 
 ## Install
 
-**Claude web or desktop:** Plugins › Add › Add marketplace, then enter `dben/claude-gif`. Install **GIF picker** and connect its connector.
+In Claude on the web or desktop:
 
-**Claude Code:** the picker doesn't render there.
+1. **Skill:** Plugins › Add › Add marketplace, enter `dben/claude-gif`, then install **GIF picker**.
+2. **Server:** Plugins › Add › Add custom connector, then enter `https://gif.example.com/mcp`.
+
+The plugin holds only the skill, so each person connects their own server. The picker doesn't render in Claude Code.
 
 ## Settings
 

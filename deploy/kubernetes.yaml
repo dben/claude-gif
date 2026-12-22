@@ -1,21 +1,19 @@
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: gif-picker
----
+# Generic Deployment and Service. Settings come from a ConfigMap and a Secret,
+# both named gif-picker, that you create. Add your own ingress or tunnel.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: gif-picker
-  namespace: gif-picker
+  labels:
+    app.kubernetes.io/name: gif-picker
 spec:
   selector:
     matchLabels:
-      app: gif-picker
+      app.kubernetes.io/name: gif-picker
   template:
     metadata:
       labels:
-        app: gif-picker
+        app.kubernetes.io/name: gif-picker
     spec:
       automountServiceAccountToken: false
       securityContext:
@@ -24,19 +22,14 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: server
-          image: ghcr.io/dben/claude-gif:main
+        - name: gif-picker
+          image: ghcr.io/dben/claude-gif:latest
           imagePullPolicy: Always
-          env:
-            - name: ALLOWED_HOSTS
-              value: gif.dben.co
-            - name: GIPHY_RATING
-              value: pg-13
-            - name: GIPHY_API_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: giphy
-                  key: api-key
+          envFrom:
+            - configMapRef:
+                name: gif-picker
+            - secretRef:
+                name: gif-picker
           ports:
             - name: http
               containerPort: 3000
@@ -64,25 +57,12 @@ apiVersion: v1
 kind: Service
 metadata:
   name: gif-picker
-  namespace: gif-picker
+  labels:
+    app.kubernetes.io/name: gif-picker
 spec:
   selector:
-    app: gif-picker
+    app.kubernetes.io/name: gif-picker
   ports:
     - name: http
       port: 80
       targetPort: http
----
-apiVersion: networking.cfargotunnel.com/v1alpha1
-kind: TunnelBinding
-metadata:
-  name: gif-picker
-  namespace: gif-picker
-subjects:
-  - name: gif-picker
-    spec:
-      fqdn: gif.dben.co
-      target: http://gif-picker.gif-picker.svc.cluster.local:80
-tunnelRef:
-  kind: ClusterTunnel
-  name: CHANGE-ME # kubectl get clustertunnels
