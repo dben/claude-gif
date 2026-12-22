@@ -1,0 +1,12 @@
+{
+  "name": "dben",
+  "description": "Plugins by dben",
+  "owner": { "name": "David Benson" },
+  "plugins": [
+    {
+      "name": "gif-picker",
+      "source": "./",
+      "description": "Search GIPHY with /gif and drop the GIF you pick into the conversation"
+    }
+  ]
+}

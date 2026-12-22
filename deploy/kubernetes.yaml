@@ -1,0 +1,68 @@
+# Generic Deployment and Service. Settings come from a ConfigMap and a Secret,
+# both named gif-picker, that you create. Add your own ingress or tunnel.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gif-picker
+  labels:
+    app.kubernetes.io/name: gif-picker
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gif-picker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: gif-picker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: gif-picker
+          image: ghcr.io/dben/claude-gif:latest
+          imagePullPolicy: Always
+          envFrom:
+            - configMapRef:
+                name: gif-picker
+            - secretRef:
+                name: gif-picker
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 192Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gif-picker
+  labels:
+    app.kubernetes.io/name: gif-picker
+spec:
+  selector:
+    app.kubernetes.io/name: gif-picker
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
