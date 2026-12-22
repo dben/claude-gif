@@ -7,7 +7,7 @@ description: Open a GIF picker for the user. Use only when the user types /gif f
 
 1. Take the text after `/gif` as the search. Keep the user's words, and shorten to 50 characters only if needed. If there is no text, ask what to search for and stop.
 2. Call `pick_gif` once with that text as `query`.
-3. End your turn without comment. The user picks from the grid, and their choice arrives as their next message.
+3. Reply with exactly "…" and nothing else, because the user is busy with the picker. They pick from the grid, and their choice arrives as their next message.
 
 # Reply to a chosen GIF
 

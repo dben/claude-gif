@@ -55,8 +55,9 @@ test('the picker searches, sends the choice and remembers it', { timeout: 60_000
 
   await page.goto('https://host.test/');
   await page.addScriptTag({ content: hostScript.outputFiles[0].text });
-  const mount = (theme = 'light') =>
-    page.evaluate(([...args]) => (window as any).mount(...args), [html, _meta.ui.csp, result, theme] as const);
+  const mount = (toolResult: object, theme = 'light') =>
+    page.evaluate(([...args]) => (window as any).mount(...args), [html, _meta.ui.csp, toolResult, theme] as const);
+  const newResult = () => client.callTool({ name: 'pick_gif', arguments: { query: 'a lotta fruit' } });
   const messages = () => page.evaluate(() => (window as any).messages as string[]);
   const frame = page.frameLocator('iframe');
   const gifs = frame.locator('.gif');
@@ -64,7 +65,7 @@ test('the picker searches, sends the choice and remembers it', { timeout: 60_000
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
   };
 
-  await mount();
+  await mount(result);
   await gifs.nth(7).waitFor();
   assert.equal(searches[0].get('q'), 'kylo ren more');
   assert.equal(searches[0].get('api_key'), 'test-key');
@@ -83,12 +84,12 @@ test('the picker searches, sends the choice and remembers it', { timeout: 60_000
   await shot('chosen-light');
 
   // A reloaded conversation shows the same choice without sending it again.
-  await mount('dark');
+  await mount(result, 'dark');
   await frame.locator('#chosen img[alt="Colored card number 2"]').waitFor();
   assert.equal((await messages()).length, 1);
 
   await page.setViewportSize({ width: 340, height: 700 });
-  await frame.getByRole('button', { name: 'Change' }).click();
+  await mount(await newResult(), 'dark');
   await gifs.nth(7).waitFor();
   await shot('grid-dark-narrow');
 
@@ -100,7 +101,7 @@ test('the picker searches, sends the choice and remembers it', { timeout: 60_000
   await page.waitForFunction(() => (window as any).messages.length === 2);
 
   limited = true;
-  await frame.getByRole('button', { name: 'Change' }).click();
+  await mount(await newResult());
   await frame.getByText('hourly limit').waitFor();
   limited = false;
   await frame.getByRole('button', { name: 'Try again' }).click();

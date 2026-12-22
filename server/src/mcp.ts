@@ -44,7 +44,7 @@ export function buildMcpServer(config: Config): McpServer {
       content: [
         {
           type: 'text',
-          text: `The GIF picker is open for "${query}". The user has not chosen yet. End your turn without comment.`,
+          text: `The GIF picker is open for "${query}". The user has not chosen yet. Reply with exactly "…" and nothing else.`,
         },
       ],
       // The transcript keeps this ID, so a reloaded picker can find its earlier choice.

@@ -16,7 +16,6 @@ const status = element('status');
 const credit = element<HTMLAnchorElement>('credit');
 const retry = element<HTMLButtonElement>('retry');
 const more = element<HTMLButtonElement>('more');
-const change = element<HTMLButtonElement>('change');
 
 const config = JSON.parse(element('config').textContent!) as GiphyConfig;
 const prefersStill = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -66,7 +65,7 @@ function gifButton(gif: Gif): HTMLButtonElement {
   button.onclick = () => {
     showChosen(gif);
     saved.set(gif.id);
-    change.focus();
+    chosen.focus();
     void send();
   };
   return button;
@@ -75,7 +74,7 @@ function gifButton(gif: Gif): HTMLButtonElement {
 async function loadGrid() {
   const load = ++latestLoad;
   picked = undefined;
-  chosen.hidden = change.hidden = retry.hidden = more.hidden = true;
+  chosen.hidden = retry.hidden = more.hidden = true;
   grid.hidden = false;
   status.textContent = '';
   showSkeleton();
@@ -102,7 +101,7 @@ function showChosen(gif: Gif) {
   chosenImage.src = imageUrl(gif, 'chosen', prefersStill);
   chosenImage.alt = gifLabel(gif);
   grid.hidden = more.hidden = retry.hidden = true;
-  chosen.hidden = change.hidden = false;
+  chosen.hidden = false;
   status.textContent = '';
 }
 
@@ -150,10 +149,6 @@ function applyHostContext(context: Partial<HostContext>) {
 
 more.onclick = () => void loadGrid();
 retry.onclick = () => void send();
-change.onclick = () => {
-  offset = 0;
-  void loadGrid();
-};
 credit.onclick = (event) => {
   event.preventDefault();
   void app.openLink({ url: credit.href });
